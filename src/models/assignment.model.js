@@ -1,12 +1,15 @@
 const db = require('../config/db')
 const { makeId } = require('../utils/id')
+const { recalculateEnrollmentProgress } = require('./progress.model')
 
-const mapAssignment = (row) => ({
+const mapAssignment = (row) => row && ({
   id: row.id,
   courseId: row.course_id,
   lessonId: row.lesson_id,
   title: row.title,
   description: row.description,
+  attachmentUrl: row.attachment_url || '',
+  attachmentName: row.attachment_name || '',
   dueAt: row.due_at,
   maxScore: Number(row.max_score || 0),
   status: row.status,
@@ -41,7 +44,7 @@ const findForCoach = async (assignmentId, coachId) => {
      WHERE a.id = ? AND c.coach_id = ?`,
     [assignmentId, coachId]
   )
-  return mapAssignment(row)
+  return row ? mapAssignment(row) : null
 }
 
 const create = async (coachId, body) => {
@@ -50,14 +53,17 @@ const create = async (coachId, body) => {
 
   const id = makeId('assignment')
   await db.query(
-    `INSERT INTO assignments (id, course_id, lesson_id, title, description, due_at, max_score, status)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO assignments
+     (id, course_id, lesson_id, title, description, attachment_url, attachment_name, due_at, max_score, status)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       id,
       body.courseId,
       body.lessonId || null,
       String(body.title || '').trim(),
       String(body.description || '').trim(),
+      body.attachmentUrl || null,
+      body.attachmentName || null,
       body.dueAt || body.dueDate || null,
       Number(body.maxScore || 100),
       body.status || 'published',
@@ -75,13 +81,15 @@ const update = async (assignmentId, coachId, body) => {
 
   await db.query(
     `UPDATE assignments
-     SET course_id = ?, lesson_id = ?, title = ?, description = ?, due_at = ?, max_score = ?, status = ?
+     SET course_id = ?, lesson_id = ?, title = ?, description = ?, attachment_url = ?, attachment_name = ?, due_at = ?, max_score = ?, status = ?
      WHERE id = ?`,
     [
       courseId,
       body.lessonId ?? existing.lessonId ?? null,
       String(body.title ?? existing.title).trim(),
       String(body.description ?? existing.description ?? '').trim(),
+      body.attachmentUrl !== undefined ? body.attachmentUrl : existing.attachmentUrl || null,
+      body.attachmentName !== undefined ? body.attachmentName : existing.attachmentName || null,
       body.dueAt || body.dueDate || existing.dueAt || null,
       Number(body.maxScore ?? existing.maxScore ?? 100),
       body.status || existing.status || 'published',
@@ -110,4 +118,74 @@ const submissionsForCoach = async (coachId) =>
     [coachId]
   )
 
-module.exports = { listByCoach, findForCoach, create, update, remove, submissionsForCoach }
+const listForStudent = async (studentId) => {
+  const rows = await db.query(
+    `SELECT a.*, c.title AS course_title, s.id AS submission_id, s.answer_text, s.file_url,
+            s.status AS submission_status, s.score, s.feedback, s.submitted_at, s.graded_at
+     FROM assignments a
+     JOIN courses c ON c.id = a.course_id
+     JOIN enrollments e ON e.course_id = a.course_id AND e.student_id = ? AND e.status = 'active'
+     LEFT JOIN assignment_submissions s ON s.assignment_id = a.id AND s.student_id = ?
+     WHERE a.status = 'published'
+     ORDER BY COALESCE(a.due_at, a.created_at) DESC`,
+    [studentId, studentId]
+  )
+  return rows.map((row) => ({
+    assignment: mapAssignment(row),
+    submission: row.submission_id
+      ? {
+          id: row.submission_id,
+          answerText: row.answer_text || '',
+          fileUrl: row.file_url || '',
+          status: row.submission_status,
+          score: row.score === null ? null : Number(row.score),
+          feedback: row.feedback || '',
+          submittedAt: row.submitted_at,
+          gradedAt: row.graded_at,
+        }
+      : null,
+  }))
+}
+
+const submitForStudent = async (studentId, assignmentId, body) => {
+  const row = await db.first(
+    `SELECT a.*, e.id AS enrollment_id
+     FROM assignments a
+     JOIN enrollments e ON e.course_id = a.course_id AND e.student_id = ? AND e.status = 'active'
+     WHERE a.id = ? AND a.status = 'published'`,
+    [studentId, assignmentId]
+  )
+  if (!row) return null
+  const existing = await db.first('SELECT id FROM assignment_submissions WHERE assignment_id = ? AND student_id = ?', [assignmentId, studentId])
+  if (existing) {
+    await db.query(
+      `UPDATE assignment_submissions
+       SET answer_text = ?, file_url = ?, status = 'submitted', submitted_at = NOW()
+       WHERE id = ?`,
+      [body.answerText || body.answer || null, body.fileUrl || null, existing.id]
+    )
+    await recalculateEnrollmentProgress(row.enrollment_id)
+    return db.first('SELECT * FROM assignment_submissions WHERE id = ?', [existing.id])
+  }
+
+  const id = makeId('submission')
+  await db.query(
+    `INSERT INTO assignment_submissions
+     (id, assignment_id, student_id, enrollment_id, answer_text, file_url, status)
+     VALUES (?, ?, ?, ?, ?, ?, 'submitted')`,
+    [id, assignmentId, studentId, row.enrollment_id, body.answerText || body.answer || null, body.fileUrl || null]
+  )
+  await recalculateEnrollmentProgress(row.enrollment_id)
+  return db.first('SELECT * FROM assignment_submissions WHERE id = ?', [id])
+}
+
+module.exports = {
+  listByCoach,
+  findForCoach,
+  create,
+  update,
+  remove,
+  submissionsForCoach,
+  listForStudent,
+  submitForStudent,
+}

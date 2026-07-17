@@ -1,3 +1,4 @@
+﻿const env = require('../config/env')
 const db = require('../config/db')
 const { makeId } = require('../utils/id')
 
@@ -60,11 +61,15 @@ const createOrder = async ({ studentId, courseId, studentDetails }) => {
     studentId,
     coachId: course.coach_id,
     studentDetails,
-    demoPayment: {
-      cardNumber: '4242 4242 4242 4242',
-      expiry: '12/30',
-      cvc: '123',
-    },
+    provider: env.paymentProvider,
+    acceptsDemoDetails: env.paymentProvider === 'demo',
+    demoPayment: env.paymentProvider === 'demo' ? {
+      message: 'Demo mode accepts any non-empty payment details.',
+      cardNumber: 'any fake card number',
+      expiry: 'any future/past expiry',
+      cvc: 'any cvc',
+    } : null,
+    publicKey: env.paymentProvider === 'razorpay' ? env.razorpay.keyId : null,
   }
 }
 
@@ -80,7 +85,15 @@ const completePurchase = async ({ student, courseId, orderId, paymentId, student
 
   const paymentRowId = makeId('payment')
   const enrollmentId = makeId('enrollment')
-  const status = payment.status === 'failed' ? 'failed' : 'success'
+  const provider = payment.provider || env.paymentProvider || 'demo'
+  const demoApproved = env.paymentProvider === 'demo' || provider === 'demo' || payment.demo === true
+  const status = demoApproved ? 'success' : (payment.status === 'failed' ? 'failed' : 'success')
+  const gatewayResponse = {
+    ...payment,
+    provider,
+    demoApproved,
+    note: demoApproved ? 'Demo mode accepted the submitted payment details.' : payment.note,
+  }
 
   await db.withTransaction(async (connection) => {
     await connection.execute(
@@ -91,7 +104,7 @@ const completePurchase = async ({ student, courseId, orderId, paymentId, student
         paymentRowId,
         orderId || makeId('order'),
         paymentId || payment.providerPaymentId || `demo_${Date.now()}`,
-        payment.provider || 'demo',
+        provider,
         student.id,
         course.coach_id,
         course.id,
@@ -99,7 +112,7 @@ const completePurchase = async ({ student, courseId, orderId, paymentId, student
         course.currency,
         status,
         JSON.stringify(studentDetails),
-        JSON.stringify(payment),
+        JSON.stringify(gatewayResponse),
         status === 'success' ? new Date() : null,
       ]
     )

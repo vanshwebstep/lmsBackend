@@ -120,6 +120,8 @@ CREATE TABLE IF NOT EXISTS assignments (
   lesson_id VARCHAR(64) NULL,
   title VARCHAR(220) NOT NULL,
   description TEXT NOT NULL,
+  attachment_url VARCHAR(500) NULL,
+  attachment_name VARCHAR(255) NULL,
   due_at DATETIME NULL,
   max_score DECIMAL(6,2) NOT NULL DEFAULT 100.00,
   status ENUM('draft', 'published', 'archived') NOT NULL DEFAULT 'draft',

@@ -1,4 +1,4 @@
-# MySQL Setup For LearnFlow LMS
+﻿# MySQL Setup For LearnFlow LMS
 
 Database name:
 
@@ -12,17 +12,23 @@ Main schema file:
 E:\lms-backend\database\schema.sql
 ```
 
-## Option 1: MySQL Workbench / phpMyAdmin
+## Setup
 
-1. Open MySQL Workbench or phpMyAdmin.
-2. Open `E:\lms-backend\database\schema.sql`.
-3. Run the full file.
-4. Confirm database `lms_db` is created.
+1. Open MySQL Workbench, phpMyAdmin, or terminal.
+2. Run the full `database/schema.sql` file.
+3. Confirm database `lms_db` exists.
+4. Create `.env` from `.env.example` only if your MySQL values differ from the defaults.
 
-## Option 2: Terminal
+Terminal option:
 
 ```bash
 mysql -u root -p < E:\lms-backend\database\schema.sql
+```
+
+Default API base:
+
+```text
+http://localhost:5000/api
 ```
 
 ## Demo Login Accounts
@@ -76,19 +82,7 @@ quiz_attempts
 certificates
 ```
 
-## Send Me These Values After You Create DB-
-
-```text
-DB_HOST=localhost
-DB_PORT=3306
-DB_USER=root
-DB_PASSWORD=your_mysql_password
-DB_NAME=lms_db
-```
-
-## Backend Will Be Split Like This
-
-After DB is ready, current big API file will be changed into this easy structure:
+## Current Backend Structure
 
 ```text
 src/server.js
@@ -96,30 +90,28 @@ src/app.js
 src/config/db.js
 src/config/env.js
 src/middleware/auth.js
-src/middleware/roles.js
-src/utils/password.js
-src/utils/token.js
-src/utils/response.js
-src/routes/auth.routes.js
-src/routes/admin.routes.js
-src/routes/coach.routes.js
-src/routes/student.routes.js
-src/routes/course.routes.js
-src/routes/payment.routes.js
-src/routes/notification.routes.js
-src/routes/search.routes.js
-src/controllers/auth.controller.js
-src/controllers/admin.controller.js
-src/controllers/coach.controller.js
-src/controllers/student.controller.js
-src/controllers/course.controller.js
-src/controllers/payment.controller.js
-src/controllers/notification.controller.js
-src/models/user.model.js
-src/models/course.model.js
-src/models/payment.model.js
-src/models/enrollment.model.js
-src/models/notification.model.js
+src/routes/*.routes.js
+src/controllers/*.js
+src/models/*.model.js
+src/utils/*.js
 ```
 
-This keeps each API small and readable.
+## API Coverage Status
+
+Done and linked:
+
+```text
+Auth/login/register/profile/password
+Admin stats/coaches/students/courses/payments/reports/settings/subscriptions
+Coach courses/lessons/topics/quizzes/assignments/materials/pricing/students/earnings
+Student browse/enroll/payment/my-learning/progress/lessons/quizzes/assignments/certificates
+Notifications and global search
+```
+
+Notes:
+
+```text
+Pricing plans are stored in platform_settings as pricing_plans:<coachId> JSON.
+Materials now store real uploaded files in E:\\lms-backend\\uploads and return BACKEND_PUBLIC_URL based links.
+Payments currently use PAYMENT_PROVIDER=demo. For live gateway, set PAYMENT_PROVIDER=razorpay and fill RAZORPAY_KEY_ID/RAZORPAY_KEY_SECRET, then replace demo verification with provider signature verification.
+```

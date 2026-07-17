@@ -38,7 +38,7 @@ const updateAdminCourse = async (ctx) => {
   return ok(ctx.res, { course })
 }
 
-const browseCourses = async (ctx) => ok(ctx.res, { courses: await courseModel.listPublished(ctx.query.get('q') || '') })
+const browseCourses = async (ctx) => ok(ctx.res, { courses: await courseModel.listPublished(ctx.query.get('q') || '', ctx.user.id) })
 const allCourses = async (ctx) => ok(ctx.res, { courses: await courseModel.listAll() })
 
 const adminCourseDetail = async (ctx) => {

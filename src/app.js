@@ -1,9 +1,12 @@
+﻿const fs = require('fs')
 const http = require('http')
+const path = require('path')
 const { URL } = require('url')
 const env = require('./config/env')
 const db = require('./config/db')
 const { sendJson, fail } = require('./utils/response')
 const { registerRoutes } = require('./routes')
+const { publicUploadPath } = require('./utils/upload')
 
 const routes = []
 
@@ -30,26 +33,75 @@ const match = (actual, expected) => {
   return params
 }
 
-const parseBody = async (req) =>
+const readBuffer = async (req) =>
   new Promise((resolve, reject) => {
-    let body = ''
+    const chunks = []
+    let size = 0
     req.on('data', (chunk) => {
-      body += chunk
-      if (body.length > 2_000_000) {
+      chunks.push(chunk)
+      size += chunk.length
+      if (size > 25_000_000) {
         reject(new Error('Payload too large'))
         req.destroy()
       }
     })
-    req.on('end', () => {
-      if (!body) return resolve({})
-      try {
-        resolve(JSON.parse(body))
-      } catch {
-        reject(new Error('Invalid JSON body'))
-      }
-    })
+    req.on('end', () => resolve(Buffer.concat(chunks)))
     req.on('error', reject)
   })
+
+const parseMultipart = (buffer, contentType) => {
+  const boundaryMatch = contentType.match(/boundary=(?:(?:"([^"]+)")|([^;]+))/i)
+  if (!boundaryMatch) throw new Error('Multipart boundary missing')
+  const boundary = Buffer.from(`--${boundaryMatch[1] || boundaryMatch[2]}`)
+  const fields = {}
+  const files = []
+  let cursor = buffer.indexOf(boundary)
+
+  while (cursor !== -1) {
+    cursor += boundary.length
+    if (buffer[cursor] === 45 && buffer[cursor + 1] === 45) break
+    if (buffer[cursor] === 13 && buffer[cursor + 1] === 10) cursor += 2
+
+    const next = buffer.indexOf(boundary, cursor)
+    if (next === -1) break
+    let part = buffer.slice(cursor, next)
+    if (part.length >= 2 && part[part.length - 2] === 13 && part[part.length - 1] === 10) part = part.slice(0, -2)
+
+    const headerEnd = part.indexOf(Buffer.from('\r\n\r\n'))
+    if (headerEnd !== -1) {
+      const headerText = part.slice(0, headerEnd).toString('utf8')
+      const body = part.slice(headerEnd + 4)
+      const nameMatch = headerText.match(/name="([^"]+)"/i)
+      const fileMatch = headerText.match(/filename="([^"]*)"/i)
+      const typeMatch = headerText.match(/content-type:\s*([^\r\n]+)/i)
+      const name = nameMatch?.[1]
+      if (name && fileMatch && fileMatch[1]) {
+        files.push({ fieldName: name, originalName: fileMatch[1], mimeType: typeMatch?.[1]?.trim() || '', buffer: body })
+      } else if (name) {
+        fields[name] = body.toString('utf8')
+      }
+    }
+
+    cursor = next
+  }
+
+  return { ...fields, files }
+}
+
+const parseBody = async (req) => {
+  const contentType = req.headers['content-type'] || ''
+  const buffer = await readBuffer(req)
+  if (!buffer.length) return {}
+  if (contentType.includes('multipart/form-data')) return parseMultipart(buffer, contentType)
+  if (contentType.includes('application/x-www-form-urlencoded')) {
+    return Object.fromEntries(new URLSearchParams(buffer.toString('utf8')).entries())
+  }
+  try {
+    return JSON.parse(buffer.toString('utf8'))
+  } catch {
+    throw new Error('Invalid JSON body')
+  }
+}
 
 const getAllowedOrigin = (origin = '') => {
   if (!origin) return env.appUrl
@@ -64,6 +116,30 @@ const getAllowedOrigin = (origin = '') => {
   }
 
   return env.appUrl
+}
+
+const sendUpload = (req, res, pathname) => {
+  const fullPath = publicUploadPath(pathname)
+  if (!fullPath || !fs.existsSync(fullPath)) return false
+  const ext = path.extname(fullPath).toLowerCase()
+  const types = {
+    '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg',
+    '.png': 'image/png',
+    '.gif': 'image/gif',
+    '.webp': 'image/webp',
+    '.svg': 'image/svg+xml',
+    '.pdf': 'application/pdf',
+    '.mp4': 'video/mp4',
+    '.webm': 'video/webm',
+    '.zip': 'application/zip',
+  }
+  res.writeHead(200, {
+    'Content-Type': types[ext] || 'application/octet-stream',
+    'Cache-Control': 'public, max-age=31536000, immutable',
+  })
+  fs.createReadStream(fullPath).pipe(res)
+  return true
 }
 
 route('GET', '/api/health', async (ctx) => {
@@ -86,6 +162,8 @@ const handle = async (req, res) => {
   }
 
   const url = new URL(req.url, 'http://localhost')
+  if (req.method === 'GET' && sendUpload(req, res, url.pathname)) return
+
   const found = routes.find((item) => item.method === req.method && match(url.pathname, item.pattern))
   if (!found) return fail(res, 404, `Route not found: ${req.method} ${url.pathname}`)
 

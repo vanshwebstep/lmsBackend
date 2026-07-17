@@ -68,9 +68,9 @@ const findById = async (id) => {
 
 const create = async (connection, user, profile = {}) => {
   await connection.execute(
-    `INSERT INTO users (id, name, email, role, title, status, password_hash, salt, email_verified_at)
-     VALUES (?, ?, ?, ?, ?, 'active', ?, ?, NOW())`,
-    [user.id, user.name, cleanEmail(user.email), user.role, user.title, user.passwordHash, user.salt]
+    `INSERT INTO users (id, name, email, role, title, status, avatar_url, password_hash, salt, email_verified_at)
+     VALUES (?, ?, ?, ?, ?, 'active', ?, ?, ?, NOW())`,
+    [user.id, user.name, cleanEmail(user.email), user.role, user.title, user.avatar || null, user.passwordHash, user.salt]
   )
   await connection.execute(
     `INSERT INTO user_profiles (user_id, phone, city, bio, expertise, education, metadata)
@@ -95,7 +95,7 @@ const updateProfile = async (userId, body) => {
       [
         body.name ?? current.name,
         body.title ?? current.title,
-        body.avatar ?? current.avatar,
+        body.avatar !== undefined ? body.avatar : current.avatar,
         userId,
       ]
     )

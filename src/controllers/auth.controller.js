@@ -10,6 +10,7 @@ const { sendMail } = require('../utils/mail')
 const userModel = require('../models/user.model')
 const sessionModel = require('../models/session.model')
 const notificationModel = require('../models/notification.model')
+const { saveUploadedFile } = require('../utils/upload')
 
 const makeSession = async (user) => {
   const access = createToken(user, 'access', env.accessTtlMs)
@@ -38,19 +39,33 @@ const register = async (ctx) => {
   if (!body.name || !body.email || !body.password) return fail(ctx.res, 400, 'Name, email and password are required')
   if (await userModel.findByEmail(body.email)) return fail(ctx.res, 409, 'Email is already registered')
 
-  const role = [ROLES.COACH, ROLES.STUDENT].includes(body.role) ? body.role : ROLES.STUDENT
+  const faceImage = body.files?.find((file) => file.fieldName === 'faceImage' || file.fieldName === 'avatar')
+  if (!faceImage) return fail(ctx.res, 400, 'Student face image is required')
+  if (!String(faceImage.mimeType || '').startsWith('image/')) return fail(ctx.res, 400, 'Student face image must be an image file')
+
+  const uploaded = saveUploadedFile(faceImage)
+  const role = ROLES.STUDENT
   const hashed = hashPassword(body.password)
   const user = {
     id: makeId(role),
     name: String(body.name).trim(),
     email: userModel.cleanEmail(body.email),
     role,
-    title: role === ROLES.COACH ? 'Course Coach' : 'Learner',
+    title: 'Learner',
+    avatar: `${env.publicUrl}${uploaded.url}`,
     passwordHash: hashed.passwordHash,
     salt: hashed.salt,
   }
+  const profile = {
+    ...(body.profile && typeof body.profile === 'object' ? body.profile : {}),
+    phone: body.phone || body.profile?.phone,
+    city: body.city || body.profile?.city,
+    education: body.education || body.profile?.education,
+    state: body.state || body.profile?.state,
+    country: body.country || body.profile?.country || 'India',
+  }
 
-  await db.withTransaction(async (connection) => userModel.create(connection, user, body.profile || {}))
+  await db.withTransaction(async (connection) => userModel.create(connection, user, profile))
   const saved = await userModel.findById(user.id)
   await notificationModel.create({
     recipientRole: ROLES.ADMIN,

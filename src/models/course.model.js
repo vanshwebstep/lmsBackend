@@ -51,6 +51,15 @@ const mapCourse = async (row) => {
           title: row.coach_title,
         }
       : null,
+    isEnrolled: Boolean(row.enrollment_id),
+    enrollment: row.enrollment_id
+      ? {
+          id: row.enrollment_id,
+          progress: Number(row.enrollment_progress || 0),
+          status: row.enrollment_status,
+          enrolledAt: row.enrolled_at,
+        }
+      : null,
   }
 }
 
@@ -65,6 +74,32 @@ const baseSelect = `
 
 const mapCourses = async (rows) => Promise.all(rows.map(mapCourse))
 
+const attachStudentEnrollment = async (courses, studentId) => {
+  if (!studentId || courses.length === 0) return courses
+  const placeholders = courses.map(() => '?').join(', ')
+  const rows = await db.query(
+    `SELECT id, course_id, progress, status, enrolled_at
+     FROM enrollments
+     WHERE student_id = ? AND status = 'active' AND course_id IN (${placeholders})`,
+    [studentId, ...courses.map((course) => course.id)]
+  )
+  const byCourse = new Map(rows.map((row) => [row.course_id, row]))
+  return courses.map((course) => {
+    const enrollment = byCourse.get(course.id)
+    if (!enrollment) return { ...course, isEnrolled: false, enrollment: null }
+    return {
+      ...course,
+      isEnrolled: true,
+      enrollment: {
+        id: enrollment.id,
+        progress: Number(enrollment.progress || 0),
+        status: enrollment.status,
+        enrolledAt: enrollment.enrolled_at,
+      },
+    }
+  })
+}
+
 const findById = async (id) => mapCourse(await db.first(`${baseSelect} WHERE c.id = ?`, [id]))
 
 const listAll = async () => mapCourses(await db.query(`${baseSelect} ORDER BY c.created_at DESC`))
@@ -72,7 +107,7 @@ const listAll = async () => mapCourses(await db.query(`${baseSelect} ORDER BY c.
 const listByCoach = async (coachId) =>
   mapCourses(await db.query(`${baseSelect} WHERE c.coach_id = ? ORDER BY c.created_at DESC`, [coachId]))
 
-const listPublished = async (q = '') => {
+const listPublished = async (q = '', studentId = null) => {
   const like = `%${q}%`
   const rows = q
     ? await db.query(
@@ -80,9 +115,9 @@ const listPublished = async (q = '') => {
         [like, like, like]
       )
     : await db.query(`${baseSelect} WHERE c.status = 'published' ORDER BY c.created_at DESC`)
-  return mapCourses(rows)
+  const courses = await mapCourses(rows)
+  return attachStudentEnrollment(courses, studentId)
 }
-
 const normalizeInput = (body, existing = {}) => ({
   title: String(body.title ?? existing.title ?? '').trim(),
   category: String(body.category ?? existing.category ?? '').trim(),
