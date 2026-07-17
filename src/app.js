@@ -1,4 +1,4 @@
-﻿const fs = require('fs')
+const fs = require('fs')
 const http = require('http')
 const path = require('path')
 const { URL } = require('url')
@@ -133,6 +133,7 @@ const sendUpload = (req, res, pathname) => {
     '.mp4': 'video/mp4',
     '.webm': 'video/webm',
     '.zip': 'application/zip',
+    '.html': 'text/html; charset=utf-8',
   }
   res.writeHead(200, {
     'Content-Type': types[ext] || 'application/octet-stream',

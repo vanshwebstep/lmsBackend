@@ -4,13 +4,13 @@ const search = async (user, query) => {
   const q = `%${String(query || '').trim()}%`
   if (q === '%%') return { query: '', courses: [], students: [], coaches: [], payments: [] }
 
-  let coursesSql = `SELECT id, coach_id AS coachId, title, category, description, status, price, currency FROM courses WHERE title LIKE ? OR category LIKE ? OR description LIKE ?`
+  let coursesSql = `SELECT id, coach_id AS coachId, title, category, description, status, price, currency FROM courses WHERE (title LIKE ? OR category LIKE ? OR description LIKE ?)`
   let coursesParams = [q, q, q]
   let studentsSql = `SELECT id, name, email, role, title, status FROM users WHERE role = 'student' AND (name LIKE ? OR email LIKE ? OR title LIKE ?)`
   let studentsParams = [q, q, q]
   let coachesSql = `SELECT id, name, email, role, title, status FROM users WHERE role = 'coach' AND (name LIKE ? OR email LIKE ? OR title LIKE ?)`
   let coachesParams = [q, q, q]
-  let paymentsSql = `SELECT id, order_id AS orderId, provider_payment_id AS providerPaymentId, amount, currency, status FROM payments WHERE id LIKE ? OR order_id LIKE ? OR provider_payment_id LIKE ?`
+  let paymentsSql = `SELECT id, order_id AS orderId, provider_payment_id AS providerPaymentId, amount, currency, status FROM payments WHERE (id LIKE ? OR order_id LIKE ? OR provider_payment_id LIKE ?)`
   let paymentsParams = [q, q, q]
 
   if (user.role === 'coach') {

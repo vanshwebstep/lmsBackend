@@ -1,9 +1,41 @@
-﻿const env = require('../config/env')
+const fs = require('fs')
+const path = require('path')
+const env = require('../config/env')
 const db = require('../config/db')
 const { makeId } = require('../utils/id')
 const { parseJson } = require('./learning.model')
-const { saveUploadedFile, typeFromMime } = require('../utils/upload')
+const { saveUploadedFile, typeFromMime, uploadRoot } = require('../utils/upload')
+const { recalculateEnrollmentProgress } = require('./progress.model')
 
+const escapeHtml = (value = '') => String(value).replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]))
+
+const certificateFileName = (certificateNo) => `${String(certificateNo || makeId('cert')).replace(/[^a-z0-9-]+/gi, '-')}.html`
+
+const writeCertificateFile = (row) => {
+  if (!fs.existsSync(uploadRoot)) fs.mkdirSync(uploadRoot, { recursive: true })
+  const fileName = certificateFileName(row.certificate_no)
+  const fullPath = path.join(uploadRoot, fileName)
+  if (!fs.existsSync(fullPath)) {
+    const html = `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(row.certificate_no)}</title><style>body{font-family:Arial,sans-serif;background:#f8fafc;margin:0;padding:48px;color:#0f172a}.card{max-width:820px;margin:auto;background:white;border:12px solid #0ea5e9;padding:56px;text-align:center}.eyebrow{letter-spacing:.28em;text-transform:uppercase;color:#0369a1;font-weight:800}.title{font-size:42px;margin:22px 0 8px}.name{font-size:32px;font-weight:900;margin:18px 0}.course{font-size:24px;font-weight:800}.meta{margin-top:32px;color:#475569}.no{margin-top:28px;font-size:13px;color:#64748b}</style></head><body><main class="card"><div class="eyebrow">Certificate of Completion</div><h1 class="title">LearnFlow</h1><p>This certifies that</p><div class="name">${escapeHtml(row.student_name || 'Student')}</div><p>has successfully completed</p><div class="course">${escapeHtml(row.course_title || 'Course')}</div><div class="meta">Issued on ${new Date(row.issued_at || Date.now()).toLocaleDateString('en-IN')}</div><div class="no">Certificate No: ${escapeHtml(row.certificate_no)}</div></main></body></html>`
+    fs.writeFileSync(fullPath, html)
+  }
+  return `${env.publicUrl}/uploads/${encodeURIComponent(fileName)}`
+}
+
+const ensureCertificateFiles = async (studentId) => {
+  const rows = await db.query(
+    `SELECT cert.*, c.title AS course_title, u.name AS student_name
+     FROM certificates cert
+     JOIN courses c ON c.id = cert.course_id
+     JOIN users u ON u.id = cert.student_id
+     WHERE cert.student_id = ? AND (cert.file_url IS NULL OR cert.file_url = '')`,
+    [studentId]
+  )
+  for (const row of rows) {
+    const fileUrl = writeCertificateFile(row)
+    await db.query('UPDATE certificates SET file_url = ? WHERE id = ?', [fileUrl, row.id])
+  }
+}
 const mapMaterial = (row) => ({
   id: row.id,
   ownerId: row.owner_id,
@@ -139,6 +171,11 @@ const listCertificates = async (studentId) => {
 }
 
 const autoIssueCertificates = async (studentId) => {
+  const enrollments = await db.query("SELECT id FROM enrollments WHERE student_id = ? AND status = 'active'", [studentId])
+  for (const enrollment of enrollments) {
+    await recalculateEnrollmentProgress(enrollment.id)
+  }
+
   const completed = await db.query(
     `SELECT e.*
      FROM enrollments e
@@ -160,9 +197,9 @@ const autoIssueCertificates = async (studentId) => {
       ]
     )
   }
+  await ensureCertificateFiles(studentId)
   return listCertificates(studentId)
 }
-
 module.exports = {
   listMaterials,
   createMaterial,

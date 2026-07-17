@@ -1,7 +1,20 @@
-const db = require('../config/db')
+﻿const db = require('../config/db')
+const { recalculateEnrollmentProgress } = require('./progress.model')
+
+const refreshProgressRows = async (rows) => {
+  const progressByEnrollment = new Map()
+  for (const row of rows) {
+    const result = await recalculateEnrollmentProgress(row.id)
+    if (result) progressByEnrollment.set(row.id, result.progress)
+  }
+  return rows.map((row) => ({
+    ...row,
+    progress: progressByEnrollment.has(row.id) ? progressByEnrollment.get(row.id) : row.progress,
+  }))
+}
 
 const listForStudent = async (studentId) => {
-  const rows = await db.query(
+  const initialRows = await db.query(
     `SELECT e.*, c.title AS course_title, c.category, c.price, c.currency AS course_currency,
             u.name AS coach_name, u.email AS coach_email
      FROM enrollments e
@@ -11,6 +24,7 @@ const listForStudent = async (studentId) => {
      ORDER BY e.created_at DESC`,
     [studentId]
   )
+  const rows = await refreshProgressRows(initialRows)
   return rows.map((row) => ({
     enrollment: row,
     course: {
@@ -25,7 +39,7 @@ const listForStudent = async (studentId) => {
 }
 
 const listForCoach = async (coachId) => {
-  const rows = await db.query(
+  const initialRows = await db.query(
     `SELECT e.*, s.name AS student_name, s.email AS student_email, c.title AS course_title,
             p.id AS payment_id, p.amount AS payment_amount, p.status AS payment_status
      FROM enrollments e
@@ -36,6 +50,7 @@ const listForCoach = async (coachId) => {
      ORDER BY e.created_at DESC`,
     [coachId]
   )
+  const rows = await refreshProgressRows(initialRows)
   return rows.map((row) => ({
     enrollment: row,
     student: { id: row.student_id, name: row.student_name, email: row.student_email, role: 'student' },
