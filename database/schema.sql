@@ -49,7 +49,7 @@ CREATE TABLE IF NOT EXISTS courses (
   title VARCHAR(220) NOT NULL,
   slug VARCHAR(240) NOT NULL UNIQUE,
   category VARCHAR(120) NOT NULL,
-  difficulty ENUM('Beginner', 'Intermediate', 'Advanced') NOT NULL DEFAULT 'Beginner',
+  difficulty VARCHAR(80) NOT NULL DEFAULT 'Beginner',
   language VARCHAR(80) NOT NULL DEFAULT 'Hinglish',
   description TEXT NOT NULL,
   price DECIMAL(10,2) NOT NULL DEFAULT 0.00,
@@ -67,6 +67,20 @@ CREATE TABLE IF NOT EXISTS courses (
   FULLTEXT KEY ft_courses_search (title, category, description)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS course_master_options (
+  id VARCHAR(64) PRIMARY KEY,
+  type ENUM('category', 'difficulty', 'language') NOT NULL,
+  name VARCHAR(160) NOT NULL,
+  status ENUM('active', 'inactive') NOT NULL DEFAULT 'active',
+  created_by VARCHAR(64) NULL,
+  creator_role ENUM('system', 'superadmin', 'coach') NOT NULL DEFAULT 'system',
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT fk_course_master_options_creator FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL,
+  UNIQUE KEY uq_course_master_options_type_name (type, name),
+  INDEX idx_course_master_options_type (type),
+  INDEX idx_course_master_options_status (status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE TABLE IF NOT EXISTS course_requirements (
   id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   course_id VARCHAR(64) NOT NULL,
@@ -358,6 +372,21 @@ CREATE TABLE IF NOT EXISTS uploads (
   INDEX idx_uploads_type (file_type)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+INSERT IGNORE INTO course_master_options (id, type, name, status, creator_role)
+VALUES
+('option-category-web-development', 'category', 'Web Development', 'active', 'system'),
+('option-category-backend', 'category', 'Backend', 'active', 'system'),
+('option-category-design', 'category', 'Design', 'active', 'system'),
+('option-category-database', 'category', 'Database', 'active', 'system'),
+('option-category-mobile', 'category', 'Mobile', 'active', 'system'),
+('option-category-data-science', 'category', 'Data Science', 'active', 'system'),
+('option-category-devops', 'category', 'DevOps', 'active', 'system'),
+('option-difficulty-beginner', 'difficulty', 'Beginner', 'active', 'system'),
+('option-difficulty-intermediate', 'difficulty', 'Intermediate', 'active', 'system'),
+('option-difficulty-advanced', 'difficulty', 'Advanced', 'active', 'system'),
+('option-language-hindi', 'language', 'Hindi', 'active', 'system'),
+('option-language-english', 'language', 'English', 'active', 'system'),
+('option-language-hinglish', 'language', 'Hinglish', 'active', 'system');
 -- Demo users. Password for all three accounts is: password123
 INSERT INTO users (id, name, email, role, title, status, password_hash, salt, email_verified_at)
 VALUES

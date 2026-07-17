@@ -56,6 +56,12 @@ const deleteCoachTopic = async (ctx) => {
 const listCoachQuizzes = async (ctx) =>
   ok(ctx.res, { quizzes: await quizModel.listForCoach(ctx.user.id, { courseId: ctx.query.get('courseId') }) })
 
+const getCoachQuiz = async (ctx) => {
+  const quiz = await quizModel.findForCoach(ctx.params.id, ctx.user.id)
+  if (!quiz) return fail(ctx.res, 404, 'Quiz not found')
+  return ok(ctx.res, { quiz })
+}
+
 const createCoachQuiz = async (ctx) => {
   if (!ctx.body.courseId || !ctx.body.title) return fail(ctx.res, 400, 'Course and quiz title are required')
   const quiz = await quizModel.create(ctx.user.id, ctx.body)
@@ -150,6 +156,7 @@ module.exports = {
   updateCoachTopic,
   deleteCoachTopic,
   listCoachQuizzes,
+  getCoachQuiz,
   createCoachQuiz,
   updateCoachQuiz,
   deleteCoachQuiz,

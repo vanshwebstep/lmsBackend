@@ -8,6 +8,7 @@ const studentRoutes = require('./student.routes')
 const notificationRoutes = require('./notification.routes')
 const searchRoutes = require('./search.routes')
 const uploadRoutes = require('./upload.routes')
+const masterDataRoutes = require('./masterData.routes')
 
 const registerRoutes = (route) => {
   authRoutes.register(route)
@@ -20,6 +21,7 @@ const registerRoutes = (route) => {
   notificationRoutes.register(route)
   searchRoutes.register(route)
   uploadRoutes.register(route)
+  masterDataRoutes.register(route)
 }
 
 module.exports = { registerRoutes }

@@ -40,7 +40,7 @@ const readBuffer = async (req) =>
     req.on('data', (chunk) => {
       chunks.push(chunk)
       size += chunk.length
-      if (size > 25_000_000) {
+      if (size > 100_000_000) {
         reject(new Error('Payload too large'))
         req.destroy()
       }
@@ -132,6 +132,9 @@ const sendUpload = (req, res, pathname) => {
     '.pdf': 'application/pdf',
     '.mp4': 'video/mp4',
     '.webm': 'video/webm',
+    '.ogg': 'video/ogg',
+    '.ogv': 'video/ogg',
+    '.mov': 'video/quicktime',
     '.zip': 'application/zip',
     '.html': 'text/html; charset=utf-8',
   }

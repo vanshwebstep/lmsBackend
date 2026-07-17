@@ -1,4 +1,4 @@
-﻿const coachController = require('../controllers/coach.controller')
+const coachController = require('../controllers/coach.controller')
 const assignmentController = require('../controllers/assignment.controller')
 const learningController = require('../controllers/learning.controller')
 const { auth } = require('../middleware/auth')
@@ -21,6 +21,7 @@ const register = (route) => {
   route('PATCH', '/api/coach/topics/:id', [coachOnly, learningController.updateCoachTopic])
   route('DELETE', '/api/coach/topics/:id', [coachOnly, learningController.deleteCoachTopic])
   route('GET', '/api/coach/quizzes', [coachOnly, learningController.listCoachQuizzes])
+  route('GET', '/api/coach/quizzes/:id', [coachOnly, learningController.getCoachQuiz])
   route('POST', '/api/coach/quizzes', [coachOnly, learningController.createCoachQuiz])
   route('PUT', '/api/coach/quizzes/:id', [coachOnly, learningController.updateCoachQuiz])
   route('PATCH', '/api/coach/quizzes/:id', [coachOnly, learningController.updateCoachQuiz])

@@ -181,9 +181,12 @@ const attempt = async (studentId, quizId, answers = {}) => {
   const questions = await db.query('SELECT * FROM quiz_questions WHERE quiz_id = ? ORDER BY sort_order, id', [quizId])
   const mapped = questions.map((question) => mapQuestion(question, true))
   const maxScore = mapped.reduce((sum, question) => sum + Number(question.marks || 1), 0)
+  let correctAnswers = 0
   const score = mapped.reduce((sum, question) => {
     const answer = answers[question.id]
-    return JSON.stringify(answer) === JSON.stringify(question.correctAnswer) ? sum + Number(question.marks || 1) : sum
+    const correct = JSON.stringify(answer) === JSON.stringify(question.correctAnswer)
+    if (correct) correctAnswers += 1
+    return correct ? sum + Number(question.marks || 1) : sum
   }, 0)
   const percent = maxScore ? Math.round((score / maxScore) * 100) : 0
   const status = percent >= Number(quiz.passing_score || 50) ? 'passed' : 'failed'
@@ -194,7 +197,14 @@ const attempt = async (studentId, quizId, answers = {}) => {
     [id, quizId, studentId, quiz.enrollment_id, JSON.stringify(answers), percent, status]
   )
   await recalculateEnrollmentProgress(quiz.enrollment_id)
-  return db.first('SELECT * FROM quiz_attempts WHERE id = ?', [id])
+  const attempt = await db.first('SELECT * FROM quiz_attempts WHERE id = ?', [id])
+  return {
+    ...attempt,
+    correctAnswers,
+    totalQuestions: mapped.length,
+    earnedScore: score,
+    maxScore,
+  }
 }
 
 module.exports = { listForCoach, findForCoach, create, update, remove, listForStudent, attempt }
