@@ -20,10 +20,17 @@ const update = async (ctx) => {
   return ok(ctx.res, { assignment })
 }
 
+const reviewSubmission = async (ctx) => {
+  const submission = await assignmentModel.reviewSubmissionForCoach(ctx.params.id, ctx.user.id, ctx.body)
+  if (!submission) return fail(ctx.res, 404, 'Submission not found')
+  if (submission.invalid) return fail(ctx.res, 400, submission.message)
+  return ok(ctx.res, { submission })
+}
+
 const remove = async (ctx) => {
   const removed = await assignmentModel.remove(ctx.params.id, ctx.user.id)
   if (!removed) return fail(ctx.res, 404, 'Assignment not found')
   return ok(ctx.res, { success: true })
 }
 
-module.exports = { list, create, update, remove }
+module.exports = { list, create, update, remove, reviewSubmission }

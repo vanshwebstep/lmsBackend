@@ -27,6 +27,7 @@ const register = (route) => {
   route('PATCH', '/api/coach/quizzes/:id', [coachOnly, learningController.updateCoachQuiz])
   route('DELETE', '/api/coach/quizzes/:id', [coachOnly, learningController.deleteCoachQuiz])
   route('GET', '/api/coach/assignments', [coachOnly, assignmentController.list])
+  route('PATCH', '/api/coach/assignments/submissions/:id/review', [coachOnly, assignmentController.reviewSubmission])
   route('POST', '/api/coach/assignments', [coachOnly, assignmentController.create])
   route('PUT', '/api/coach/assignments/:id', [coachOnly, assignmentController.update])
   route('PATCH', '/api/coach/assignments/:id', [coachOnly, assignmentController.update])

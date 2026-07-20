@@ -108,7 +108,8 @@ const remove = async (assignmentId, coachId) => {
 
 const submissionsForCoach = async (coachId) =>
   db.query(
-    `SELECT s.*, u.name AS student_name, u.email AS student_email, a.title AS assignment_title, c.title AS course_title
+    `SELECT s.*, u.name AS student_name, u.email AS student_email, a.title AS assignment_title,
+            a.max_score AS assignment_max_score, c.title AS course_title
      FROM assignment_submissions s
      JOIN assignments a ON a.id = s.assignment_id
      JOIN courses c ON c.id = a.course_id
@@ -117,6 +118,45 @@ const submissionsForCoach = async (coachId) =>
      ORDER BY s.submitted_at DESC`,
     [coachId]
   )
+
+const reviewSubmissionForCoach = async (submissionId, coachId, body) => {
+  const row = await db.first(
+    `SELECT s.*, a.max_score, c.coach_id
+     FROM assignment_submissions s
+     JOIN assignments a ON a.id = s.assignment_id
+     JOIN courses c ON c.id = a.course_id
+     WHERE s.id = ? AND c.coach_id = ?`,
+    [submissionId, coachId]
+  )
+  if (!row) return null
+
+  const decision = String(body.decision || body.status || '').toLowerCase()
+  const accepted = ['accept', 'accepted', 'grade', 'graded'].includes(decision)
+  const rejected = ['reject', 'rejected', 'pending'].includes(decision)
+  if (!accepted && !rejected) return { invalid: true, message: 'Review decision must be accept or reject' }
+
+  const rawScore = body.score === '' || body.score === undefined || body.score === null ? null : Number(body.score)
+  if (accepted && (rawScore === null || Number.isNaN(rawScore))) {
+    return { invalid: true, message: 'Score is required when accepting a submission' }
+  }
+  if (rawScore !== null && (rawScore < 0 || rawScore > Number(row.max_score || 100))) {
+    return { invalid: true, message: `Score must be between 0 and ${Number(row.max_score || 100)}` }
+  }
+
+  await db.query(
+    `UPDATE assignment_submissions
+     SET status = ?, score = ?, feedback = ?, graded_at = NOW()
+     WHERE id = ?`,
+    [
+      accepted ? 'graded' : 'pending',
+      accepted ? rawScore : null,
+      String(body.feedback || '').trim() || null,
+      submissionId,
+    ]
+  )
+  await recalculateEnrollmentProgress(row.enrollment_id)
+  return db.first('SELECT * FROM assignment_submissions WHERE id = ?', [submissionId])
+}
 
 const listForStudent = async (studentId) => {
   const rows = await db.query(
@@ -160,7 +200,7 @@ const submitForStudent = async (studentId, assignmentId, body) => {
   if (existing) {
     await db.query(
       `UPDATE assignment_submissions
-       SET answer_text = ?, file_url = ?, status = 'submitted', submitted_at = NOW()
+       SET answer_text = ?, file_url = ?, status = 'submitted', score = NULL, feedback = NULL, graded_at = NULL, submitted_at = NOW()
        WHERE id = ?`,
       [body.answerText || body.answer || null, body.fileUrl || null, existing.id]
     )
@@ -186,6 +226,7 @@ module.exports = {
   update,
   remove,
   submissionsForCoach,
+  reviewSubmissionForCoach,
   listForStudent,
   submitForStudent,
 }
